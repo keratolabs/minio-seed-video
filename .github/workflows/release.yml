@@ -1,0 +1,84 @@
+name: Release MinIO video seed
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-minio-seed-video
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOCKER_BUILDKIT: "1"
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Validate GitHub Actions workflow
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= -pyflakes=
+
+      - name: Resolve release metadata
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]
+          test "${#RELEASE_TAG}" -le 128
+          {
+            echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "APP_VERSION=${RELEASE_TAG#v}"
+            echo "RELEASE_SHA=$(git rev-parse HEAD)"
+          } >> "$GITHUB_ENV"
+
+      - name: Build and verify image
+        run: |
+          set -euo pipefail
+          docker build --pull --progress=plain \
+            --label "org.opencontainers.image.source=$SOURCE_URL" \
+            --label "org.opencontainers.image.version=$APP_VERSION" \
+            --label "org.opencontainers.image.revision=$RELEASE_SHA" \
+            --tag "$IMAGE_NAME:$RELEASE_TAG" .
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$IMAGE_NAME:$RELEASE_TAG")" = "$SOURCE_URL"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE_NAME:$RELEASE_TAG")" = "$APP_VERSION"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE_NAME:$RELEASE_TAG")" = "$RELEASE_SHA"
+          docker run --rm --entrypoint /bin/sh "$IMAGE_NAME:$RELEASE_TAG" -ec '
+            sh -n /usr/local/bin/seed-video.sh
+            ffmpeg -version
+            jq --version
+            mc --version
+          '
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish versioned image and latest
+        run: |
+          set -euo pipefail
+          docker push "$IMAGE_NAME:$RELEASE_TAG"
+          docker pull "$IMAGE_NAME:$RELEASE_TAG"
+          docker tag "$IMAGE_NAME:$RELEASE_TAG" "$IMAGE_NAME:latest"
+          docker push "$IMAGE_NAME:latest"
+          docker pull "$IMAGE_NAME:latest"
+          test "$(docker image inspect --format '{{.Id}}' "$IMAGE_NAME:$RELEASE_TAG")" = "$(docker image inspect --format '{{.Id}}' "$IMAGE_NAME:latest")"
+          {
+            echo "Published \`$IMAGE_NAME:$RELEASE_TAG\` and \`$IMAGE_NAME:latest\`."
+            echo "Source commit: \`$RELEASE_SHA\`."
+          } >> "$GITHUB_STEP_SUMMARY"
