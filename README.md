@@ -22,13 +22,13 @@ the image. Export `S3_ACCESS_KEY` and `S3_SECRET_KEY` in your shell first.
 
 ```sh
 docker login ghcr.io
-docker pull ghcr.io/keratolabs/krtlms-minio-seed-video:latest
+docker pull ghcr.io/keratolabs/minio-seed-video:latest
 docker run --rm --network your-minio-network \
   --env S3_ENDPOINT=http://minio:9000 \
   --env S3_ACCESS_KEY \
   --env S3_SECRET_KEY \
   --env S3_BUCKET=your-existing-bucket \
-  ghcr.io/keratolabs/krtlms-minio-seed-video:latest
+  ghcr.io/keratolabs/minio-seed-video:latest
 ```
 
 ## Releases
@@ -37,8 +37,8 @@ Publish a GitHub release with a Docker-compatible tag, for example `v0.1.0`.
 The release workflow builds the image from that tag, validates the shell script,
 checks `ffmpeg`, `jq`, and `mc`, and verifies the image metadata before publishing:
 
-- `ghcr.io/keratolabs/krtlms-minio-seed-video:v0.1.0`
-- `ghcr.io/keratolabs/krtlms-minio-seed-video:latest`
+- `ghcr.io/keratolabs/minio-seed-video:v0.1.0`
+- `ghcr.io/keratolabs/minio-seed-video:latest`
 
 Every published release, including a prerelease, updates `latest` after the
 versioned image is published successfully. There are no STG or PRD workflows,
@@ -54,7 +54,7 @@ The LMS consumes this image independently of its application releases. Pull
 ## Build locally
 
 ```sh
-docker build --pull --tag krtlms-minio-seed-video:local .
-docker run --rm --entrypoint /bin/sh krtlms-minio-seed-video:local -ec \
+docker build --pull --tag minio-seed-video:local .
+docker run --rm --entrypoint /bin/sh minio-seed-video:local -ec \
   'sh -n /usr/local/bin/seed-video.sh; ffmpeg -version; jq --version; mc --version'
 ```
