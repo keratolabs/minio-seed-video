@@ -1,4 +1,4 @@
-# krtlms-minio-seed-video
+# minio-seed-video
 
 Standalone image that creates a ten-second test video and uploads it to
 `assets/playback.mp4` in an existing S3-compatible bucket. If the object already
